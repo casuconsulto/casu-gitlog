@@ -14,11 +14,16 @@ go stdlib only. ec2 loopback 127.0.0.1:8024 behind caddy at
   registry allowlist, delivery dedupe, one formatted message per push)
 - `GET /gitlog/health` — public, content-free
 - `GET /gitlog/events?limit=N` — bearer-gated event store read (semantic layer)
+- blog feed poller (dec 14, 2026): polls the public blog `posts.json`
+  (published only) every 2 min and announces each new slug once in
+  `#blog`, oldest first; state `blog-announced.json` (mode 600) beside
+  the binary, first run backfills. edits/republish never repost.
 
 env (mode 600 on the box, never in git): `GITHUB_WEBHOOK_SECRET`,
 `DISCORD_BOT_TOKEN`, `GITLOG_READ_TOKEN`, optional `GITLOG_ADDR`,
 `GITLOG_FORUM_ID`, `GITLOG_GUILD_ID`, `GITLOG_THREADS_PATH`, `GITLOG_EVENTS_PATH`, `GITLOG_ALLOWLIST_URL`,
-`GITLOG_ALLOWLIST_SEED`.
+`GITLOG_ALLOWLIST_SEED`, optional `BLOG_CHANNEL_ID`, `BLOG_POSTS_URL`,
+`BLOG_STATE_PATH`, `BLOG_POLL_SECS` (defaults in code).
 
 deploy: `deploy/deploy.sh` (build, scp, systemd, caddy handle, health check).
 forum posts: `deploy/sync-forum-posts.py` seeds/keeps #git-projects +
