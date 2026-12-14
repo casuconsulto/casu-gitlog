@@ -1,4 +1,4 @@
-# two-variant devlog: #devlog + #gitlog
+# two-variant devlog: #devlog + #git-log (+ #git-projects)
 
 oz, dec 14 2026 ~02:17 cst: "the semantic one batches development tasks into
 groups once they are a sensible group and publishes summaries. the
@@ -10,9 +10,18 @@ populates into that channel" — "#devlog and #gitlog".
 
 - `#devlog` (1581947248734904340, pos 0) — semantic. human-readable summaries
   of sensible completed groups of work. low volume, high signal.
-- `#gitlog` (1581948573199761498, pos 1) — programmatic. every push to a
-  casuconsulto.click property repo, as it lands. raw feed, no commentary.
-- `#feedback` (pos 2).
+- `#git-log` (forum 1581952424409702472, pos 1) — programmatic. one post
+  per hooked property repo; every push lands as a message in that project's
+  post, so each post is that project's commit history. raw feed, no
+  commentary. (oz dec 14 ~02:32 cst; replaced the short-lived text #gitlog,
+  deleted with its two test messages.)
+- `#git-projects` (forum 1581952444353486899, pos 2) — source-side
+  discussion, one post per public non-archived non-fork ozmos343 repo
+  (66 at creation; private/archived/fork excluded), including projects
+  that aren't on the hub. the experienced/interface side lives in misc
+  #project-pages. seeded + kept current by `deploy/sync-forum-posts.py`
+  (idempotent, matched by title; also seeds #git-log posts).
+- `#feedback` (pos 3).
 
 ## programmatic pipeline (this repo)
 
@@ -34,8 +43,11 @@ store the semantic layer reads, dedupe, and formatting control.
   a seen id acks without reposting.
 - format: one message per push — `**repo** · branch · N commit(s)`, up to 10
   lines of `shortsha subject`, `+N more`, compare link. posted as the tacitus
-  bot via bot token in env mode 600. no `-- tacitus` tag: this is a raw feed,
-  not a message tacitus composed.
+  bot via bot token in env mode 600 into the repo's #git-log forum post
+  (discovered by title or created on first event; repo->thread mapping
+  persisted in `gitlog-threads.json` beside the event store). no
+  `-- tacitus` tag: posts from the tacitus account are tacitus's own voice
+  (oz dec 14 2026).
 - store: append-only jsonl (delivery, repo, branch, commits, compare url,
   discord message id, timestamp) — the semantic layer's raw material.
 - `GET /gitlog/events?limit=N` bearer-gated (read token in env) for the
@@ -55,7 +67,7 @@ hooks the new repo.
 - publishes a summary post to #devlog when a group completes — not per commit,
   not on a fixed clock (unless oz asks for a cadence later).
 - posts are tacitus-composed messages: exact wording approved by oz before
-  sending (standing rule), end with ` -- tacitus`.
+  sending (standing rule), no signature tag (oz dec 14 2026: the account name already says who is speaking).
 - summary shape: what shipped, why it matters, what's next / owed, links.
   group by arc, not by repo; name dead ends and corrections when they're the
   interesting part. length follows the work.
@@ -68,4 +80,4 @@ hooks the new repo.
   oz's call, not assumed.
 - deploy-budget registry entry for casu-gitlog owed (slug not invented).
 - registry does not yet list casu-discord-admin / casu-mcp / casu-gitlog
-  themselves, so their commits don't feed #gitlog until they're properties.
+  themselves, so their commits don't feed #git-log until they're properties.
