@@ -75,7 +75,7 @@ func TestHailTemplateRendering(t *testing.T) {
 	if got := formatJoinHailTemplate(m, "hail {user}. seems sus."); got != "hail <@123>. seems sus." {
 		t.Fatalf("template render = %q", got)
 	}
-	if got := formatJoinHail(m); !strings.Contains(got, "seems sus") || !strings.Contains(got, "<@123>") {
+	if got := formatJoinHail(m); strings.Contains(got, "seems sus") || !strings.Contains(got, "<@123>") {
 		t.Fatalf("default hail = %q", got)
 	}
 }

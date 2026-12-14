@@ -46,7 +46,7 @@ type discordMessage struct {
 // defaultHailTemplate: {user} is replaced with the joiner mention.
 // settable via the control channel (hail text verb). no signature
 // tag: the tacitus account speaks in its own voice (oz, dec 14, 2026).
-const defaultHailTemplate = "hail the new flesh — {user} just joined. say hi in <#1581947253764005898>, break something in <#1581947239453171785>. seems sus."
+const defaultHailTemplate = "hail the new flesh — {user} just joined. say hi in <#1581947253764005898>, break something in <#1581947239453171785>."
 
 func formatJoinHail(m discordMessage) string {
 	return formatJoinHailTemplate(m, defaultHailTemplate)
@@ -54,7 +54,7 @@ func formatJoinHail(m discordMessage) string {
 
 func formatJoinHailTemplate(m discordMessage, tmpl string) string {
 	if m.Author.Bot {
-		return fmt.Sprintf("hail the new flesh — <@%s> (a bot) just joined. seems sus. it's a bot, it lives here now.",
+		return fmt.Sprintf("hail the new flesh — <@%s> (a bot) just joined. be nice to it, it probably works here.",
 			m.Author.ID)
 	}
 	if tmpl == "" {

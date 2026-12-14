@@ -21,7 +21,7 @@ go stdlib only. ec2 loopback 127.0.0.1:8024 behind caddy at
 - join hailer (dec 14, 2026): `#welcome` is read-only and the guild
   system channel; discord prints a join system message there per join
   and this polls it every 2 min, posts "hail the new flesh — @user
-  just joined… seems sus." (humans pinged, bots hailed unpinged), deletes the
+  just joined…" (humans pinged, bots hailed unpinged), deletes the
   stock system message. member-list polling is 403 without the
   privileged GUILD_MEMBERS intent, hence system messages. state
   `join-hailer.json` (mode 600) is a message cursor; first run seeds
