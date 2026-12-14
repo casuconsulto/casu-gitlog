@@ -74,6 +74,22 @@ hooks the new repo.
 - the gitlog event store is the checklist: every event eventually belongs to a
   summarized group or is deliberately noise (formatting, readme typos).
 
+## join hailer (#welcome)
+
+oz dec 14, 2026: #welcome read-only, join messages printed there, like
+ub3rb0t's #hail-the-new-flesh in his other server. member-list polling
+is 403 without the privileged GUILD_MEMBERS intent (verified live) and
+the admin bot stays rest-only/no-intents, so: #welcome is the guild
+system channel (join notifications unsuppressed, self-healed by the
+poller), discord prints a type-7 join system message per join, the
+poller (2 min, same service) posts "hail the new flesh — @user just
+joined. say hi in #introductions, break something in #bot-commands."
+and deletes the stock system message. humans pinged via
+allowed_mentions, bots hailed without ping. cursor state
+join-hailer.json mode 600, seeded at the latest message on first run
+(existing members never hailed), cursor advances only after a hail
+lands, rejoin hails again, multiple joins hail oldest first.
+
 ## open calls
 
 - cadence backstop: if no group completes for a while, a periodic digest?

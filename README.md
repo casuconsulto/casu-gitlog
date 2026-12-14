@@ -18,12 +18,22 @@ go stdlib only. ec2 loopback 127.0.0.1:8024 behind caddy at
   (published only) every 2 min and announces each new slug once in
   `#blog`, oldest first; state `blog-announced.json` (mode 600) beside
   the binary, first run backfills. edits/republish never repost.
+- join hailer (dec 14, 2026): `#welcome` is read-only and the guild
+  system channel; discord prints a join system message there per join
+  and this polls it every 2 min, posts "hail the new flesh — @user
+  just joined…" (humans pinged, bots hailed unpinged), deletes the
+  stock system message. member-list polling is 403 without the
+  privileged GUILD_MEMBERS intent, hence system messages. state
+  `join-hailer.json` (mode 600) is a message cursor; first run seeds
+  at the latest message so existing members aren't hailed, rejoin
+  hails again.
 
 env (mode 600 on the box, never in git): `GITHUB_WEBHOOK_SECRET`,
 `DISCORD_BOT_TOKEN`, `GITLOG_READ_TOKEN`, optional `GITLOG_ADDR`,
 `GITLOG_FORUM_ID`, `GITLOG_GUILD_ID`, `GITLOG_THREADS_PATH`, `GITLOG_EVENTS_PATH`, `GITLOG_ALLOWLIST_URL`,
 `GITLOG_ALLOWLIST_SEED`, optional `BLOG_CHANNEL_ID`, `BLOG_POSTS_URL`,
-`BLOG_STATE_PATH`, `BLOG_POLL_SECS` (defaults in code).
+`BLOG_STATE_PATH`, `BLOG_POLL_SECS`, `JOIN_CHANNEL_ID`, `JOIN_STATE_PATH`
+(defaults in code).
 
 deploy: `deploy/deploy.sh` (build, scp, systemd, caddy handle, health check).
 forum posts: `deploy/sync-forum-posts.py` seeds/keeps #git-projects +
