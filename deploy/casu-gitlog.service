@@ -1,0 +1,15 @@
+[Unit]
+Description=casu-gitlog github push receiver for #gitlog
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/casu-gitlog
+EnvironmentFile=/home/ubuntu/casu-gitlog/.env
+ExecStart=/home/ubuntu/casu-gitlog/casu-gitlog
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

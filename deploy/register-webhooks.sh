@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# register the gitlog push webhook on every registry property repo.
+# run ON THE BOX: reads GITHUB_WEBHOOK_SECRET from the service env (never
+# printed), repo list from the registry, gh auth as ozmos343.
+# idempotent: a hook with our url is updated in place, never duplicated.
+set -euo pipefail
+ENV_FILE="${ENV_FILE:-/home/ubuntu/casu-gitlog/.env}"
+HOOK_URL="https://api.casuconsulto.click/gitlog/github"
+SECRET="$(grep '^GITHUB_WEBHOOK_SECRET=' "$ENV_FILE" | cut -d= -f2-)"
+[ -n "$SECRET" ] || { echo "no GITHUB_WEBHOOK_SECRET in $ENV_FILE" >&2; exit 1; }
+REPOS="$(curl -fsS https://api.casuconsulto.click/registry/projects.json | python3 -c '
+import json,re,sys
+d=json.load(sys.stdin)
+repos=sorted({re.match(r"https://github.com/([^/]+/[^/]+)",p["repo"]["url"]).group(1)
+              for p in d["projects"] if p.get("repo") and p["repo"].get("url")})
+print("\n".join(repos))')"
+for repo in $REPOS; do
+  existing="$(gh api "repos/$repo/hooks" --jq ".[] | select(.config.url==\"$HOOK_URL\") | .id" 2>/dev/null || true)"
+  payload="$(SECRET="$SECRET" HOOK_URL="$HOOK_URL" python3 -c '
+import json,os
+print(json.dumps({"name":"web","active":True,"events":["push"],
+  "config":{"url":os.environ["HOOK_URL"],"content_type":"json",
+            "secret":os.environ["SECRET"],"insecure_ssl":"0"}}))')"
+  if [ -n "$existing" ]; then
+    echo "$payload" | gh api -X PATCH "repos/$repo/hooks/$existing" --input - >/dev/null \
+      && echo "updated  $repo" || echo "FAILED   $repo (update)"
+  else
+    echo "$payload" | gh api -X POST "repos/$repo/hooks" --input - >/dev/null \
+      && echo "hooked   $repo" || echo "FAILED   $repo (create)"
+  fi
+done
