@@ -41,6 +41,9 @@ type config struct {
 	blogPostsURL  string
 	blogStatePath string
 	blogPollSecs  int
+	joinChannelID string
+	joinStatePath string
+	joinPollSecs  int
 }
 
 func envOr(key, def string) string {
@@ -68,6 +71,9 @@ func loadConfig() config {
 		blogPostsURL:  envOr("BLOG_POSTS_URL", "https://api.casuconsulto.click/blog/posts.json"),
 		blogStatePath: envOr("BLOG_STATE_PATH", "blog-announced.json"),
 		blogPollSecs:  120,
+		joinChannelID: envOr("JOIN_CHANNEL_ID", "1581947108750135358"), // #welcome
+		joinStatePath: envOr("JOIN_STATE_PATH", "join-hailer.json"),
+		joinPollSecs:  120,
 	}
 }
 
@@ -597,6 +603,7 @@ func main() {
 	}
 	srv := &server{cfg: cfg, allow: allow, store: st, http: client}
 	go srv.blogPollLoop()
+	go srv.joinPollLoop()
 	// deterministic startup line for journal checks; no secrets.
 	repos := []string{}
 	allow.mu.RLock()
