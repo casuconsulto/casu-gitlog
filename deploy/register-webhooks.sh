@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
 # register the gitlog push webhook on every registry property repo.
-# run ON THE BOX: reads GITHUB_WEBHOOK_SECRET from the service env (never
-# printed), repo list from the registry, gh auth as ozmos343.
+# reads GITHUB_WEBHOOK_SECRET from the box service env (never printed;
+# over ssh when run from the vm), repo list from the registry, gh as ozmos343.
 # idempotent: a hook with our url is updated in place, never duplicated.
 set -euo pipefail
 ENV_FILE="${ENV_FILE:-/home/ubuntu/casu-gitlog/.env}"
 HOOK_URL="https://api.casuconsulto.click/gitlog/github"
-SECRET="$(grep '^GITHUB_WEBHOOK_SECRET=' "$ENV_FILE" | cut -d= -f2-)"
+if [ -f "$ENV_FILE" ]; then
+  SECRET="$(grep '^GITHUB_WEBHOOK_SECRET=' "$ENV_FILE" | cut -d= -f2-)"
+else
+  # run from the vm: pull the secret over ssh into this process only,
+  # never printed, never written to disk here.
+  SECRET="$(ssh -i /home/hatch/.ssh/id_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o ProxyCommand=none ubuntu@54.204.96.124 "grep '^GITHUB_WEBHOOK_SECRET=' /home/ubuntu/casu-gitlog/.env | cut -d= -f2-")"
+fi
 [ -n "$SECRET" ] || { echo "no GITHUB_WEBHOOK_SECRET in $ENV_FILE" >&2; exit 1; }
 REPOS="$(curl -fsS https://api.casuconsulto.click/registry/projects.json | python3 -c '
 import json,re,sys
