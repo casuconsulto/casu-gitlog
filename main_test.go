@@ -1,0 +1,169 @@
+package main
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func sign(secret string, body []byte) string {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write(body)
+	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
+}
+
+func testServer(t *testing.T) (*server, *[]string) {
+	t.Helper()
+	var posted []string
+	discord := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Content string `json:"content"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		posted = append(posted, body.Content)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"id":"999"}`)
+	}))
+	t.Cleanup(discord.Close)
+	st, err := openStore(filepath.Join(t.TempDir(), "events.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	allow := &allowlist{repos: map[string]bool{"ozmos343/blog": true}}
+	srv := &server{
+		cfg: config{
+			webhookSecret: "test-secret", readToken: "read-token",
+			discordToken: "bot-token", channelID: "123",
+			discordBase: discord.URL,
+		},
+		allow: allow, store: st, http: discord.Client(),
+	}
+	return srv, &posted
+}
+
+func pushBody(repo string, n int) []byte {
+	commits := []map[string]string{}
+	for i := 0; i < n; i++ {
+		commits = append(commits, map[string]string{
+			"id":      fmt.Sprintf("%040d", i+1),
+			"message": fmt.Sprintf("commit %d\n\nbody", i+1),
+			"url":     "https://github.com/x/y/commit/abc",
+		})
+	}
+	body, _ := json.Marshal(map[string]any{
+		"ref": "refs/heads/main", "compare": "https://github.com/x/y/compare/a...b",
+		"commits":    commits,
+		"repository": map[string]string{"full_name": repo},
+	})
+	return body
+}
+
+func deliver(srv *server, event, delivery string, body []byte, secret string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest("POST", "/gitlog/github", strings.NewReader(string(body)))
+	req.Header.Set("X-GitHub-Event", event)
+	req.Header.Set("X-GitHub-Delivery", delivery)
+	if secret != "" {
+		req.Header.Set("X-Hub-Signature-256", sign(secret, body))
+	}
+	rec := httptest.NewRecorder()
+	srv.routes().ServeHTTP(rec, req)
+	return rec
+}
+
+func TestSignatureAcceptAndPost(t *testing.T) {
+	srv, posted := testServer(t)
+	rec := deliver(srv, "push", "d1", pushBody("ozmos343/blog", 2), "test-secret")
+	if rec.Code != 200 {
+		t.Fatalf("code %d body %s", rec.Code, rec.Body)
+	}
+	if len(*posted) != 1 || !strings.Contains((*posted)[0], "**ozmos343/blog**") {
+		t.Fatalf("posted %v", *posted)
+	}
+}
+
+func TestSignatureReject(t *testing.T) {
+	srv, posted := testServer(t)
+	rec := deliver(srv, "push", "d1", pushBody("ozmos343/blog", 1), "wrong-secret")
+	if rec.Code != 401 || len(*posted) != 0 {
+		t.Fatalf("code %d posted %v", rec.Code, *posted)
+	}
+}
+
+func TestAllowlistReject(t *testing.T) {
+	srv, posted := testServer(t)
+	rec := deliver(srv, "push", "d1", pushBody("ozmos343/not-a-property", 1), "test-secret")
+	if rec.Code != 403 || len(*posted) != 0 {
+		t.Fatalf("code %d posted %v", rec.Code, *posted)
+	}
+}
+
+func TestDedupe(t *testing.T) {
+	srv, posted := testServer(t)
+	body := pushBody("ozmos343/blog", 1)
+	if rec := deliver(srv, "push", "same-id", body, "test-secret"); rec.Code != 200 {
+		t.Fatalf("first code %d", rec.Code)
+	}
+	rec := deliver(srv, "push", "same-id", body, "test-secret")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "duplicate") {
+		t.Fatalf("second code %d body %s", rec.Code, rec.Body)
+	}
+	if len(*posted) != 1 {
+		t.Fatalf("posted %d times", len(*posted))
+	}
+}
+
+func TestPingAndFormatCap(t *testing.T) {
+	srv, posted := testServer(t)
+	if rec := deliver(srv, "ping", "p1", []byte(`{"zen":"hi"}`), "test-secret"); rec.Code != 200 {
+		t.Fatalf("ping code %d", rec.Code)
+	}
+	if len(*posted) != 0 {
+		t.Fatalf("ping posted %v", *posted)
+	}
+	commits := make([]commit, 25)
+	for i := range commits {
+		commits[i] = commit{ID: fmt.Sprintf("%040d", i+1), Message: fmt.Sprintf("c%d", i+1)}
+	}
+	out := formatPush("ozmos343/blog", "main", commits, "https://example/compare")
+	if !strings.Contains(out, "25 commits") || !strings.Contains(out, "+15 more") {
+		t.Fatalf("format cap wrong:\n%s", out)
+	}
+	if strings.Count(out, "\n`") != maxCommitsListed {
+		t.Fatalf("listed %d commits", strings.Count(out, "\n`"))
+	}
+}
+
+func TestParseRegistry(t *testing.T) {
+	body := []byte(`{"projects":[
+		{"repo":{"url":"https://github.com/ozmos343/blog"}},
+		{"repo":{"url":"https://github.com/ozmos343/player.git"}},
+		{"repo":null},{}
+	]}`)
+	repos, err := parseRegistry(body)
+	if err != nil || len(repos) != 2 || !repos["ozmos343/blog"] || !repos["ozmos343/player"] {
+		t.Fatalf("repos %v err %v", repos, err)
+	}
+}
+
+func TestEventsReadGate(t *testing.T) {
+	srv, _ := testServer(t)
+	req := httptest.NewRequest("GET", "/gitlog/events", nil)
+	rec := httptest.NewRecorder()
+	srv.routes().ServeHTTP(rec, req)
+	if rec.Code != 401 {
+		t.Fatalf("unauth code %d", rec.Code)
+	}
+	req.Header.Set("Authorization", "Bearer read-token")
+	rec = httptest.NewRecorder()
+	srv.routes().ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("auth code %d", rec.Code)
+	}
+}
