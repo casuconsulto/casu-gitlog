@@ -167,3 +167,51 @@ func TestEventsReadGate(t *testing.T) {
 		t.Fatalf("auth code %d", rec.Code)
 	}
 }
+
+func TestForumRoutingCreatesAndReusesPost(t *testing.T) {
+	var paths []string
+	discord := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.Method+" "+r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/threads/active"),
+			strings.Contains(r.URL.Path, "/threads/archived/"):
+			fmt.Fprint(w, `{"threads":[]}`)
+		case r.URL.Path == "/channels/forum1/threads":
+			fmt.Fprint(w, `{"id":"thread42"}`)
+		default:
+			fmt.Fprint(w, `{"id":"msg1"}`)
+		}
+	}))
+	defer discord.Close()
+	st, err := openStore(filepath.Join(t.TempDir(), "events.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &server{
+		cfg: config{webhookSecret: "test-secret", discordToken: "bot-token",
+			forumID: "forum1", guildID: "guild1",
+			threadsPath: filepath.Join(t.TempDir(), "threads.json"),
+			discordBase: discord.URL},
+		allow: &allowlist{repos: map[string]bool{"ozmos343/blog": true}},
+		store: st, http: discord.Client(),
+	}
+	if rec := deliver(srv, "push", "d1", pushBody("ozmos343/blog", 1), "test-secret"); rec.Code != 200 {
+		t.Fatalf("first push status %d", rec.Code)
+	}
+	if rec := deliver(srv, "push", "d2", pushBody("ozmos343/blog", 1), "test-secret"); rec.Code != 200 {
+		t.Fatalf("second push status %d", rec.Code)
+	}
+	creates, posts := 0, 0
+	for _, p := range paths {
+		if p == "POST /channels/forum1/threads" {
+			creates++
+		}
+		if p == "POST /channels/thread42/messages" {
+			posts++
+		}
+	}
+	if creates != 1 || posts != 2 {
+		t.Fatalf("creates=%d posts=%d paths=%v", creates, posts, paths)
+	}
+}

@@ -25,15 +25,18 @@ import (
 )
 
 type config struct {
-	addr         string
+	addr          string
 	webhookSecret string
-	readToken    string
-	discordToken string
-	channelID    string
-	eventsPath   string
-	allowlistURL string
-	seedPath     string
-	discordBase  string
+	readToken     string
+	discordToken  string
+	channelID     string
+	forumID       string
+	guildID       string
+	threadsPath   string
+	eventsPath    string
+	allowlistURL  string
+	seedPath      string
+	discordBase   string
 }
 
 func envOr(key, def string) string {
@@ -49,7 +52,10 @@ func loadConfig() config {
 		webhookSecret: os.Getenv("GITHUB_WEBHOOK_SECRET"),
 		readToken:     os.Getenv("GITLOG_READ_TOKEN"),
 		discordToken:  os.Getenv("DISCORD_BOT_TOKEN"),
-		channelID:     envOr("GITLOG_CHANNEL_ID", "1581948573199761498"),
+		channelID:     envOr("GITLOG_CHANNEL_ID", ""),
+		forumID:       envOr("GITLOG_FORUM_ID", "1581952424409702472"),
+		guildID:       envOr("GITLOG_GUILD_ID", "1581939894119301251"),
+		threadsPath:   envOr("GITLOG_THREADS_PATH", "gitlog-threads.json"),
 		eventsPath:    envOr("GITLOG_EVENTS_PATH", "gitlog-events.jsonl"),
 		allowlistURL:  envOr("GITLOG_ALLOWLIST_URL", "https://api.casuconsulto.click/registry/projects.json"),
 		seedPath:      envOr("GITLOG_ALLOWLIST_SEED", "allowlist-seed.json"),
@@ -287,10 +293,33 @@ func formatPush(repo, branch string, commits []commit, compare string) string {
 // --- server --------------------------------------------------------------
 
 type server struct {
-	cfg   config
-	allow *allowlist
-	store *store
-	http  *http.Client
+	cfg     config
+	allow   *allowlist
+	store   *store
+	http    *http.Client
+	tmu     sync.Mutex
+	threads map[string]string // repo full_name (lower) -> forum post (thread) id
+}
+
+func (s *server) loadThreads() {
+	s.threads = map[string]string{}
+	if s.cfg.threadsPath == "" {
+		return
+	}
+	if b, err := os.ReadFile(s.cfg.threadsPath); err == nil {
+		_ = json.Unmarshal(b, &s.threads)
+	}
+}
+
+func (s *server) saveThreadsLocked() {
+	if s.cfg.threadsPath == "" {
+		return
+	}
+	b, _ := json.MarshalIndent(s.threads, "", "  ")
+	tmp := s.cfg.threadsPath + ".tmp"
+	if os.WriteFile(tmp, b, 0600) == nil {
+		_ = os.Rename(tmp, s.cfg.threadsPath)
+	}
 }
 
 func verifySignature(secret string, body []byte, header string) bool {
@@ -313,25 +342,107 @@ type pushPayload struct {
 	} `json:"repository"`
 }
 
-func (s *server) postDiscord(content string) (string, error) {
-	body, _ := json.Marshal(map[string]string{"content": content})
-	req, err := http.NewRequest("POST",
-		s.cfg.discordBase+"/channels/"+s.cfg.channelID+"/messages",
-		bytes.NewReader(body))
+func (s *server) discordReq(method, path string, body any) (int, []byte, error) {
+	var rdr io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rdr = bytes.NewReader(b)
+	}
+	req, err := http.NewRequest(method, s.cfg.discordBase+path, rdr)
 	if err != nil {
-		return "", err
+		return 0, nil, err
 	}
 	req.Header.Set("Authorization", "Bot "+s.cfg.discordToken)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "casu-gitlog (https://casuconsulto.click, 1.0)")
 	resp, err := s.http.Do(req)
 	if err != nil {
-		return "", err
+		return 0, nil, err
 	}
 	defer resp.Body.Close()
 	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", fmt.Errorf("discord status %d", resp.StatusCode)
+	return resp.StatusCode, respBody, nil
+}
+
+// threadFor returns the forum post id for a repo, discovering an existing
+// post by title or creating one on first event. mapping persists to disk.
+func (s *server) threadFor(repo string) (string, error) {
+	key := strings.ToLower(repo)
+	name := repo[strings.LastIndex(repo, "/")+1:]
+	s.tmu.Lock()
+	defer s.tmu.Unlock()
+	if s.threads == nil {
+		s.loadThreads()
+	}
+	if id := s.threads[key]; id != "" {
+		return id, nil
+	}
+	// discover existing post (seeded by sync-forum-posts.py) by title
+	type threadList struct {
+		Threads []struct {
+			ID       string `json:"id"`
+			Name     string `json:"name"`
+			ParentID string `json:"parent_id"`
+		} `json:"threads"`
+		HasMore bool `json:"has_more"`
+	}
+	paths := []string{"/guilds/" + s.cfg.guildID + "/threads/active",
+		"/channels/" + s.cfg.forumID + "/threads/archived/public?limit=100"}
+	for _, path := range paths {
+		status, body, err := s.discordReq("GET", path, nil)
+		if err != nil || status != 200 {
+			continue
+		}
+		var tl threadList
+		if json.Unmarshal(body, &tl) != nil {
+			continue
+		}
+		for _, t := range tl.Threads {
+			if t.ParentID == s.cfg.forumID && strings.EqualFold(t.Name, name) {
+				s.threads[key] = t.ID
+				s.saveThreadsLocked()
+				return t.ID, nil
+			}
+		}
+	}
+	// create the post
+	seed := fmt.Sprintf("**%s** — push history for this project lands here, one message per push.\nhttps://github.com/%s", repo, repo)
+	status, body, err := s.discordReq("POST", "/channels/"+s.cfg.forumID+"/threads",
+		map[string]any{"name": name, "auto_archive_duration": 10080,
+			"message": map[string]string{"content": seed}})
+	if err != nil {
+		return "", err
+	}
+	if status < 200 || status >= 300 {
+		return "", fmt.Errorf("discord create thread status %d", status)
+	}
+	var th struct {
+		ID string `json:"id"`
+	}
+	if json.Unmarshal(body, &th) != nil || th.ID == "" {
+		return "", fmt.Errorf("discord create thread: no id")
+	}
+	s.threads[key] = th.ID
+	s.saveThreadsLocked()
+	return th.ID, nil
+}
+
+func (s *server) postDiscord(repo, content string) (string, error) {
+	target := s.cfg.channelID
+	if s.cfg.forumID != "" {
+		id, err := s.threadFor(repo)
+		if err != nil {
+			return "", err
+		}
+		target = id
+	}
+	status, respBody, err := s.discordReq("POST", "/channels/"+target+"/messages",
+		map[string]string{"content": content})
+	if err != nil {
+		return "", err
+	}
+	if status < 200 || status >= 300 {
+		return "", fmt.Errorf("discord status %d", status)
 	}
 	var msg struct {
 		ID string `json:"id"`
@@ -391,7 +502,7 @@ func (s *server) handleGitHub(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	content := formatPush(repo, branch, p.Commits, p.Compare)
-	msgID, err := s.postDiscord(content)
+	msgID, err := s.postDiscord(repo, content)
 	if err != nil {
 		log.Printf("discord post failed repo=%s err=%v", repo, err)
 		writeJSON(w, 502, map[string]string{"error": "discord post failed"})
@@ -480,6 +591,6 @@ func main() {
 	}
 	allow.mu.RUnlock()
 	sort.Strings(repos)
-	log.Printf("casu-gitlog listening on %s channel=%s repos=%d", cfg.addr, cfg.channelID, len(repos))
+	log.Printf("casu-gitlog listening on %s forum=%s channel=%s repos=%d", cfg.addr, cfg.forumID, cfg.channelID, len(repos))
 	log.Fatal(http.ListenAndServe(cfg.addr, srv.routes()))
 }
