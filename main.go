@@ -37,6 +37,8 @@ type config struct {
 	allowlistURL  string
 	seedPath      string
 	discordBase   string
+	miscChannelID string
+	miscPath      string
 	blogChannelID string
 	blogPostsURL  string
 	blogStatePath string
@@ -69,6 +71,8 @@ func loadConfig() config {
 		allowlistURL:  envOr("GITLOG_ALLOWLIST_URL", "https://api.casuconsulto.click/registry/projects.json"),
 		seedPath:      envOr("GITLOG_ALLOWLIST_SEED", "allowlist-seed.json"),
 		discordBase:   envOr("GITLOG_DISCORD_BASE", "https://discord.com/api/v10"),
+		miscChannelID: envOr("GITLOG_MISC_CHANNEL_ID", "1582117138561372284"),
+		miscPath:      envOr("GITLOG_MISC_REPOS", "misc-repos.json"),
 		blogChannelID: envOr("BLOG_CHANNEL_ID", "1581958244950081637"),
 		blogPostsURL:  envOr("BLOG_POSTS_URL", "https://api.casuconsulto.click/blog/posts.json"),
 		blogStatePath: envOr("BLOG_STATE_PATH", "blog-announced.json"),
@@ -314,6 +318,7 @@ type server struct {
 	cfg     config
 	control *controlStore
 	allow   *allowlist
+	misc    *allowlist
 	store   *store
 	http    *http.Client
 	tmu     sync.Mutex
@@ -446,14 +451,31 @@ func (s *server) threadFor(repo string) (string, error) {
 	return th.ID, nil
 }
 
+// routeFor: registry repos -> #git-log forum post; other allowlisted
+// public repos -> flat #git-misc; anything else fail-closed upstream.
+func (s *server) routeFor(repo string) string {
+	if s.allow.has(repo) {
+		return "forum"
+	}
+	if s.misc != nil && s.misc.has(repo) {
+		return "misc"
+	}
+	return ""
+}
+
 func (s *server) postDiscord(repo, content string) (string, error) {
 	target := s.cfg.channelID
-	if s.cfg.forumID != "" {
-		id, err := s.threadFor(repo)
-		if err != nil {
-			return "", err
+	switch s.routeFor(repo) {
+	case "misc":
+		target = s.cfg.miscChannelID
+	case "forum":
+		if s.cfg.forumID != "" {
+			id, err := s.threadFor(repo)
+			if err != nil {
+				return "", err
+			}
+			target = id
 		}
-		target = id
 	}
 	status, respBody, err := s.discordReq("POST", "/channels/"+target+"/messages",
 		map[string]string{"content": content})
@@ -507,8 +529,8 @@ func (s *server) handleGitHub(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	repo := p.Repository.FullName
-	if !s.allow.has(repo) {
-		writeJSON(w, 403, map[string]string{"error": "repo not a casuconsulto.click property"})
+	if s.routeFor(repo) == "" {
+		writeJSON(w, 403, map[string]string{"error": "repo not allowlisted (registry or public misc)"})
 		return
 	}
 	if s.control != nil && !s.control.get().GitlogEnabled {
@@ -545,7 +567,11 @@ func (s *server) handleGitHub(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, map[string]any{"ok": true, "service": "casu-gitlog", "allowlist_repos": s.allow.count()})
+	misc := 0
+	if s.misc != nil {
+		misc = s.misc.count()
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "service": "casu-gitlog", "allowlist_repos": s.allow.count(), "misc_repos": misc})
 }
 
 func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
@@ -611,7 +637,13 @@ func main() {
 	if err != nil {
 		log.Fatalf("event store: %v", err)
 	}
-	srv := &server{cfg: cfg, allow: allow, store: st, http: client, control: openControlStore(cfg.controlPath)}
+	misc := &allowlist{repos: map[string]bool{}}
+	if err := misc.loadSeed(cfg.miscPath); err != nil {
+		log.Printf("misc repos not loaded (%v); #git-misc routing off", err)
+	} else {
+		log.Printf("misc repos: %d public non-registry repos -> #git-misc", misc.count())
+	}
+	srv := &server{cfg: cfg, allow: allow, misc: misc, store: st, http: client, control: openControlStore(cfg.controlPath)}
 	go srv.blogPollLoop()
 	go srv.joinPollLoop()
 	// deterministic startup line for journal checks; no secrets.

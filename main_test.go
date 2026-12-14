@@ -215,3 +215,43 @@ func TestForumRoutingCreatesAndReusesPost(t *testing.T) {
 		t.Fatalf("creates=%d posts=%d paths=%v", creates, posts, paths)
 	}
 }
+
+func TestMiscRoutingAndPrivateReject(t *testing.T) {
+	var paths []string
+	discord := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.Method+" "+r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"id":"msg1"}`)
+	}))
+	defer discord.Close()
+	st, err := openStore(filepath.Join(t.TempDir(), "events.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &server{
+		cfg: config{webhookSecret: "test-secret", discordToken: "bot-token",
+			forumID: "forum1", guildID: "guild1", miscChannelID: "miscchan",
+			threadsPath: filepath.Join(t.TempDir(), "threads.json"),
+			discordBase: discord.URL},
+		allow: &allowlist{repos: map[string]bool{"ozmos343/blog": true}},
+		misc:  &allowlist{repos: map[string]bool{"ozmos343/specs": true}},
+		store: st, http: discord.Client(),
+	}
+	// misc repo -> flat #git-misc channel, no forum thread touched
+	if rec := deliver(srv, "push", "m1", pushBody("ozmos343/specs", 1), "test-secret"); rec.Code != 200 {
+		t.Fatalf("misc push status %d body %s", rec.Code, rec.Body)
+	}
+	if len(paths) != 1 || paths[0] != "POST /channels/miscchan/messages" {
+		t.Fatalf("misc paths %v", paths)
+	}
+	// unlisted (e.g. private) repo -> 403, nothing posted
+	if rec := deliver(srv, "push", "m2", pushBody("ozmos343/private-thing", 1), "test-secret"); rec.Code != 403 {
+		t.Fatalf("private push status %d", rec.Code)
+	}
+	if len(paths) != 1 {
+		t.Fatalf("private repo posted: %v", paths)
+	}
+	if srv.routeFor("ozmos343/blog") != "forum" || srv.routeFor("ozmos343/specs") != "misc" || srv.routeFor("ozmos343/nope") != "" {
+		t.Fatalf("routeFor wrong")
+	}
+}

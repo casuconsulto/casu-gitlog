@@ -10,7 +10,7 @@ BOX=ubuntu@54.204.96.124
 GOOS=linux GOARCH=amd64 CGO_ENABLED=0 "$GO" build -o /tmp/casu-gitlog-bin .
 "${SSH[@]}" "$BOX" 'mkdir -p /home/ubuntu/casu-gitlog'
 "${SCP[@]}" /tmp/casu-gitlog-bin "$BOX:/home/ubuntu/casu-gitlog/casu-gitlog.new"
-"${SCP[@]}" allowlist-seed.json deploy/register-webhooks.sh "$BOX:/home/ubuntu/casu-gitlog/"
+"${SCP[@]}" allowlist-seed.json misc-repos.json deploy/register-webhooks.sh "$BOX:/home/ubuntu/casu-gitlog/"
 "${SSH[@]}" "$BOX" 'chmod +x /home/ubuntu/casu-gitlog/register-webhooks.sh && mv /home/ubuntu/casu-gitlog/casu-gitlog.new /home/ubuntu/casu-gitlog/casu-gitlog'
 "${SCP[@]}" deploy/casu-gitlog.service "$BOX:/tmp/casu-gitlog.service"
 "${SSH[@]}" "$BOX" 'sudo cp /tmp/casu-gitlog.service /etc/systemd/system/casu-gitlog.service && sudo systemctl daemon-reload && sudo systemctl enable --now casu-gitlog && sudo systemctl restart casu-gitlog'
