@@ -198,9 +198,18 @@ func (s *server) pollJoinsOnce() (int, error) {
 				if !m.Author.Bot {
 					allowed = map[string]any{"users": []string{m.Author.ID}}
 				}
+				hail := formatJoinHailTemplate(m, s.controlState().HailTemplate)
+				if !m.Author.Bot {
+					// join win -> success phrase, at most once per
+					// join, hour-capped seam-side (§7.2)
+					if phrase := s.drawEventPhrase("success", "join",
+						"member joined", s.cfg.joinChannelID, true); phrase != "" {
+						hail += " " + phrase
+					}
+				}
 				status, _, err := s.discordReq("POST",
 					"/channels/"+s.cfg.joinChannelID+"/messages",
-					map[string]any{"content": formatJoinHailTemplate(m, s.controlState().HailTemplate), "allowed_mentions": allowed})
+					map[string]any{"content": hail, "allowed_mentions": allowed})
 				if err != nil {
 					return hailed, err
 				}

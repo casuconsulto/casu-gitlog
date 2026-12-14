@@ -167,6 +167,7 @@ func (s *server) blogPollLoop() {
 		return
 	}
 	interval := time.Duration(s.cfg.blogPollSecs) * time.Second
+	streak := &pollerStreak{source: "blog-feed"}
 	for {
 		if !s.controlState().BlogEnabled {
 			time.Sleep(interval)
@@ -174,7 +175,8 @@ func (s *server) blogPollLoop() {
 		}
 		if n, err := s.pollBlogOnce(); err != nil {
 			log.Printf("blog feed poll failed (will retry): %v", err)
-		} else if n > 0 {
+			streak.fail(s, err) // excuse at 3, factual line rides (§7.2)
+		} else if streak.ok(s); n > 0 {
 			log.Printf("blog feed: posted %d", n)
 		}
 		time.Sleep(interval)
