@@ -22,6 +22,7 @@ import (
 	"os"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -42,15 +43,24 @@ type discordMessage struct {
 	} `json:"author"`
 }
 
-// formatJoinHail renders one hail. no signature tag: the tacitus
-// account speaks in its own voice (oz, dec 14, 2026).
+// defaultHailTemplate: {user} is replaced with the joiner mention.
+// settable via the control channel (hail text verb). no signature
+// tag: the tacitus account speaks in its own voice (oz, dec 14, 2026).
+const defaultHailTemplate = "hail the new flesh — {user} just joined. say hi in <#1581947253764005898>, break something in <#1581947239453171785>. seems sus."
+
 func formatJoinHail(m discordMessage) string {
+	return formatJoinHailTemplate(m, defaultHailTemplate)
+}
+
+func formatJoinHailTemplate(m discordMessage, tmpl string) string {
 	if m.Author.Bot {
 		return fmt.Sprintf("hail the new flesh — <@%s> (a bot) just joined. seems sus. it's a bot, it lives here now.",
 			m.Author.ID)
 	}
-	return fmt.Sprintf("hail the new flesh — <@%s> just joined. say hi in <#%s>, break something in <#%s>. seems sus.",
-		m.Author.ID, introductionsChannelID, botCommandsChannelID)
+	if tmpl == "" {
+		tmpl = defaultHailTemplate
+	}
+	return strings.ReplaceAll(tmpl, "{user}", "<@"+m.Author.ID+">")
 }
 
 // --- cursor state ----------------------------------------------------------
@@ -190,7 +200,7 @@ func (s *server) pollJoinsOnce() (int, error) {
 				}
 				status, _, err := s.discordReq("POST",
 					"/channels/"+s.cfg.joinChannelID+"/messages",
-					map[string]any{"content": formatJoinHail(m), "allowed_mentions": allowed})
+					map[string]any{"content": formatJoinHailTemplate(m, s.controlState().HailTemplate), "allowed_mentions": allowed})
 				if err != nil {
 					return hailed, err
 				}
@@ -223,6 +233,10 @@ func (s *server) joinPollLoop() {
 	}
 	interval := time.Duration(s.cfg.joinPollSecs) * time.Second
 	for {
+		if !s.controlState().HailEnabled {
+			time.Sleep(interval)
+			continue
+		}
 		if err := s.ensureSystemChannel(); err != nil {
 			log.Printf("join hailer system-channel check failed (will retry): %v", err)
 		}

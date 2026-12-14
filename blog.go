@@ -168,6 +168,10 @@ func (s *server) blogPollLoop() {
 	}
 	interval := time.Duration(s.cfg.blogPollSecs) * time.Second
 	for {
+		if !s.controlState().BlogEnabled {
+			time.Sleep(interval)
+			continue
+		}
 		if n, err := s.pollBlogOnce(); err != nil {
 			log.Printf("blog feed poll failed (will retry): %v", err)
 		} else if n > 0 {

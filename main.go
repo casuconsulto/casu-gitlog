@@ -44,6 +44,8 @@ type config struct {
 	joinChannelID string
 	joinStatePath string
 	joinPollSecs  int
+	controlSecret string
+	controlPath   string
 }
 
 func envOr(key, def string) string {
@@ -74,6 +76,8 @@ func loadConfig() config {
 		joinChannelID: envOr("JOIN_CHANNEL_ID", "1581947108750135358"), // #welcome
 		joinStatePath: envOr("JOIN_STATE_PATH", "join-hailer.json"),
 		joinPollSecs:  120,
+		controlSecret: os.Getenv("CONTROL_HMAC_SECRET"),
+		controlPath:   envOr("CONTROL_STATE_PATH", "control-state.json"),
 	}
 }
 
@@ -308,6 +312,7 @@ func formatPush(repo, branch string, commits []commit, compare string) string {
 
 type server struct {
 	cfg     config
+	control *controlStore
 	allow   *allowlist
 	store   *store
 	http    *http.Client
@@ -506,6 +511,10 @@ func (s *server) handleGitHub(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 403, map[string]string{"error": "repo not a casuconsulto.click property"})
 		return
 	}
+	if s.control != nil && !s.control.get().GitlogEnabled {
+		writeJSON(w, 200, map[string]any{"ok": true, "skipped": "gitlog feed off (control)"})
+		return
+	}
 	if delivery != "" && s.store.has(delivery) {
 		writeJSON(w, 200, map[string]any{"ok": true, "duplicate": true})
 		return
@@ -567,6 +576,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("/gitlog/github", s.handleGitHub)
 	mux.HandleFunc("/gitlog/health", s.handleHealth)
 	mux.HandleFunc("/gitlog/events", s.handleEvents)
+	mux.HandleFunc("/control", s.handleControl) // loopback only via caddy (no public handle)
 	return mux
 }
 
@@ -601,7 +611,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("event store: %v", err)
 	}
-	srv := &server{cfg: cfg, allow: allow, store: st, http: client}
+	srv := &server{cfg: cfg, allow: allow, store: st, http: client, control: openControlStore(cfg.controlPath)}
 	go srv.blogPollLoop()
 	go srv.joinPollLoop()
 	// deterministic startup line for journal checks; no secrets.
