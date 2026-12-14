@@ -37,6 +37,10 @@ type config struct {
 	allowlistURL  string
 	seedPath      string
 	discordBase   string
+	blogChannelID string
+	blogPostsURL  string
+	blogStatePath string
+	blogPollSecs  int
 }
 
 func envOr(key, def string) string {
@@ -60,6 +64,10 @@ func loadConfig() config {
 		allowlistURL:  envOr("GITLOG_ALLOWLIST_URL", "https://api.casuconsulto.click/registry/projects.json"),
 		seedPath:      envOr("GITLOG_ALLOWLIST_SEED", "allowlist-seed.json"),
 		discordBase:   envOr("GITLOG_DISCORD_BASE", "https://discord.com/api/v10"),
+		blogChannelID: envOr("BLOG_CHANNEL_ID", "1581958244950081637"),
+		blogPostsURL:  envOr("BLOG_POSTS_URL", "https://api.casuconsulto.click/blog/posts.json"),
+		blogStatePath: envOr("BLOG_STATE_PATH", "blog-announced.json"),
+		blogPollSecs:  120,
 	}
 }
 
@@ -558,6 +566,11 @@ func (s *server) routes() http.Handler {
 
 func main() {
 	cfg := loadConfig()
+	if v := os.Getenv("BLOG_POLL_SECS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 30 {
+			cfg.blogPollSecs = n
+		}
+	}
 	if cfg.webhookSecret == "" || cfg.discordToken == "" {
 		log.Fatal("GITHUB_WEBHOOK_SECRET and DISCORD_BOT_TOKEN are required")
 	}
@@ -583,6 +596,7 @@ func main() {
 		log.Fatalf("event store: %v", err)
 	}
 	srv := &server{cfg: cfg, allow: allow, store: st, http: client}
+	go srv.blogPollLoop()
 	// deterministic startup line for journal checks; no secrets.
 	repos := []string{}
 	allow.mu.RLock()
