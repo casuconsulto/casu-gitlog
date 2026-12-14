@@ -18,10 +18,14 @@ populates into that channel" — "#devlog and #gitlog".
 - `#git-projects` (forum 1581952444353486899, pos 2) — source-side
   discussion, one post per public non-archived non-fork ozmos343 repo
   (66 at creation; private/archived/fork excluded), including projects
-  that aren't on the hub. the experienced/interface side lives in misc
+  that aren't on the hub. the experienced/interface side lives in the lab
   #project-pages. seeded + kept current by `deploy/sync-forum-posts.py`
   (idempotent, matched by title; also seeds #git-log posts).
-- `#feedback` (pos 3).
+- `#git-misc` (1582117138561372284, pos 3) — flat text feed (oz dec 14
+  ~13:27 cst: git-log didn't track all git projects, specs was the noticed
+  gap). every push from public non-archived non-fork ozmos343 repos that
+  are NOT registry properties, one formatted message per push, feed-only
+  locked. `#blog` pos 4, `#feedback` pos 5.
 
 ## programmatic pipeline (this repo)
 
@@ -36,9 +40,14 @@ store the semantic layer reads, dedupe, and formatting control.
   on the box, env mode 600, never in git/chat/logs. bad signature = 401.
 - events: `ping` (ack, no post) and `push` only. all branches, branch named
   in the message. branch deletions / zero-commit pushes acked, not posted.
-- allowlist: property repos from `api.casuconsulto.click/registry/projects.json`
-  (repo urls), refreshed periodically, last-good cache + committed seed
-  fallback. non-property repo = 403, not posted, not stored as an event.
+- allowlist/routing: property repos from
+  `api.casuconsulto.click/registry/projects.json` (repo urls), refreshed
+  periodically, last-good cache + committed seed fallback -> #git-log
+  forum post. other public non-archived non-fork repos listed in
+  committed `misc-repos.json` (refreshed by `deploy/sync-misc-repos.py`)
+  -> flat #git-misc. anything unlisted (private/archived/fork/unknown)
+  = 403 fail-closed, not posted, not stored as an event; private repo
+  names never reach the public server.
 - dedupe: `X-GitHub-Delivery` id, persisted in the event store; redelivery of
   a seen id acks without reposting.
 - format: one message per push — `**repo** · branch · N commit(s)`, up to 10
@@ -53,12 +62,12 @@ store the semantic layer reads, dedupe, and formatting control.
 - `GET /gitlog/events?limit=N` bearer-gated (read token in env) for the
   semantic layer; health is public and content-free.
 
-github side: one webhook per registry property repo, push events only,
-pointing at the receiver, secret shared from the box env. registration is
-idempotent (existing hook with our url is updated/skipped, never duplicated).
-non-property repos are never hooked. when the registry gains a property,
-re-running `deploy/register-webhooks.sh` (on the box, secret read from env)
-hooks the new repo.
+github side: one webhook per registry property + misc repo, push events
+only, pointing at the receiver, secret shared from the box env.
+registration is idempotent (existing hook with our url is updated, never
+duplicated). private/archived/fork repos are never hooked. when repos or
+the registry change: `deploy/sync-misc-repos.py`, commit, deploy, then
+re-run `deploy/register-webhooks.sh`.
 
 ## semantic process (#devlog)
 
@@ -95,5 +104,5 @@ lands, rejoin hails again, multiple joins hail oldest first.
 - cadence backstop: if no group completes for a while, a periodic digest?
   oz's call, not assumed.
 - deploy-budget registry entry for casu-gitlog owed (slug not invented).
-- registry does not yet list casu-discord-admin / casu-mcp / casu-gitlog
-  themselves, so their commits don't feed #git-log until they're properties.
+- casu-discord-admin / casu-mcp / casu-gitlog are not registry properties,
+  so their commits feed #git-misc (not #git-log) until they're properties.
