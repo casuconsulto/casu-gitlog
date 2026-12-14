@@ -83,7 +83,8 @@ the admin bot stays rest-only/no-intents, so: #welcome is the guild
 system channel (join notifications unsuppressed, self-healed by the
 poller), discord prints a type-7 join system message per join, the
 poller (2 min, same service) posts "hail the new flesh — @user just
-joined. say hi in #introductions, break something in #bot-commands."
+joined. say hi in #introductions, break something in #bot-commands.
+seems sus."
 and deletes the stock system message. humans pinged via
 allowed_mentions, bots hailed without ping. cursor state
 join-hailer.json mode 600, seeded at the latest message on first run

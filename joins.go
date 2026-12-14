@@ -46,10 +46,10 @@ type discordMessage struct {
 // account speaks in its own voice (oz, dec 14, 2026).
 func formatJoinHail(m discordMessage) string {
 	if m.Author.Bot {
-		return fmt.Sprintf("hail the new flesh — <@%s> (a bot) just joined. be nice to it, it probably works here.",
+		return fmt.Sprintf("hail the new flesh — <@%s> (a bot) just joined. seems sus. it's a bot, it lives here now.",
 			m.Author.ID)
 	}
-	return fmt.Sprintf("hail the new flesh — <@%s> just joined. say hi in <#%s>, break something in <#%s>.",
+	return fmt.Sprintf("hail the new flesh — <@%s> just joined. say hi in <#%s>, break something in <#%s>. seems sus.",
 		m.Author.ID, introductionsChannelID, botCommandsChannelID)
 }
 

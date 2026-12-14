@@ -15,14 +15,14 @@ func TestFormatJoinHail(t *testing.T) {
 	var human discordMessage
 	human.Author.ID = "111"
 	got := formatJoinHail(human)
-	want := "hail the new flesh — <@111> just joined. say hi in <#1581947253764005898>, break something in <#1581947239453171785>."
+	want := "hail the new flesh — <@111> just joined. say hi in <#1581947253764005898>, break something in <#1581947239453171785>. seems sus."
 	if got != want {
 		t.Fatalf("human hail:\n got %q\nwant %q", got, want)
 	}
 	var bot discordMessage
 	bot.Author.ID = "222"
 	bot.Author.Bot = true
-	if got := formatJoinHail(bot); !strings.Contains(got, "<@222> (a bot) just joined") {
+	if got := formatJoinHail(bot); !strings.Contains(got, "<@222> (a bot) just joined. seems sus.") {
 		t.Fatalf("bot hail wrong: %q", got)
 	}
 	if strings.HasSuffix(got, "-- tacitus") {
