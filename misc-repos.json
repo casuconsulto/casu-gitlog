@@ -2,6 +2,7 @@
  "ozmos343/343-harness",
  "ozmos343/agenda-api",
  "ozmos343/agent-onboarding",
+ "ozmos343/ai-or-nah",
  "ozmos343/bownser",
  "ozmos343/casu-discord-admin",
  "ozmos343/casu-gitlog",
@@ -40,5 +41,6 @@
  "ozmos343/taskitus",
  "ozmos343/tcpbot",
  "ozmos343/themes",
+ "ozmos343/toys",
  "ozmos343/wake-trigger"
 ]
