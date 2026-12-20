@@ -37,7 +37,7 @@ env (mode 600 on the box, never in git): `GITHUB_WEBHOOK_SECRET`,
 `BLOG_STATE_PATH`, `BLOG_POLL_SECS`, `JOIN_CHANNEL_ID`, `JOIN_STATE_PATH`
 (defaults in code).
 
-deploy: `deploy/deploy.sh` (build, scp, systemd, caddy handle, health check).
+deploy: driver service channel via deploy-budget registry entry `casu-gitlog`; `deploy/deploy.sh` (build, scp, systemd, caddy handle, health check) is the bootstrap it encoded.
 forum posts: `deploy/sync-forum-posts.py` seeds/keeps #git-projects +
 #git-log posts idempotently (token via env or --env-file, never printed).
 webhooks: `deploy/register-webhooks.sh` (reads the secret from the service
@@ -47,4 +47,4 @@ push webhook on every property + misc repo. when repos/registry change:
 non-archived non-fork repos minus registry; private never listed),
 commit, `deploy/deploy.sh`, then `deploy/register-webhooks.sh`.
 
-owed: deploy-budget registry entry (slug not invented).
+registry: deploy-budget entry `casu-gitlog` (service channel, encoded dec 20 2026); driver route is sanctioned, `deploy/deploy.sh` is the historical bootstrap.
