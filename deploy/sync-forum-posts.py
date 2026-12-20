@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """sync forum posts for the git forums in the casuconsulto.click discord.
 
-#git-projects: one post per public, non-archived, non-fork ozmos343 repo
+#git-projects: one post per public, non-archived, non-fork casuconsulto repo
 (source-side discussion). #git-log: one post per hooked registry repo
 (push history lands in the post via the receiver).
 
@@ -89,7 +89,7 @@ def main():
 
     # --- git-projects: every public non-archived non-fork repo
     repos = json.loads(subprocess.run(
-        ["gh", "repo", "list", "ozmos343", "--limit", "200", "--json",
+        ["gh", "repo", "list", "casuconsulto", "--limit", "200", "--json",
          "name,description,primaryLanguage,isPrivate,isArchived,isFork,url,homepageUrl"],
         capture_output=True, text=True, check=True).stdout)
     keep = [r for r in repos if not r["isPrivate"] and not r["isArchived"] and not r["isFork"]]
@@ -106,7 +106,7 @@ def main():
         lines.append(r["url"])
         lang = (r.get("primaryLanguage") or {}).get("name")
         if lang: lines.append(f"language: {lang}")
-        p = reg.get(("ozmos343/" + r["name"]).lower())
+        p = reg.get(("casuconsulto/" + r["name"]).lower())
         if p and p.get("link"):
             lines.append(f"on the hub: {p['link']}")
         elif r.get("homepageUrl"):

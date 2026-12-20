@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""refresh misc-repos.json: public, non-archived, non-fork ozmos343 repos
+"""refresh misc-repos.json: public, non-archived, non-fork casuconsulto repos
 that are NOT registry properties. those route to flat #git-misc; registry
 repos route to their #git-log forum post. private/archived/fork repos are
 never listed (fail-closed: unlisted repos get 403 from the receiver).
@@ -12,7 +12,7 @@ import json, re, subprocess, sys, urllib.request
 
 dry = "--dry-run" in sys.argv
 repos = json.loads(subprocess.run(
-    ["gh", "repo", "list", "ozmos343", "--limit", "200",
+    ["gh", "repo", "list", "casuconsulto", "--limit", "200",
      "--json", "nameWithOwner,visibility,isArchived,isFork"],
     capture_output=True, text=True, check=True).stdout)
 eligible = {r["nameWithOwner"] for r in repos
