@@ -29,6 +29,8 @@ for f in "$(dirname "$0")/../misc-repos.json" "./misc-repos.json" "/home/ubuntu/
     break
   fi
 done
+# org move dec 19 2026: registry urls may still say ozmos343; hooks live under casuconsulto now (profile repo excepted)
+REPOS="$(printf '%s\n' "$REPOS" | sed 's|^ozmos343/\(.\)|casuconsulto/\1|' | sed 's|^casuconsulto/ozmos343$|ozmos343/ozmos343|' | sort -u)"
 echo "registering $(printf '%s\n' "$REPOS" | grep -c .) repos"
 for repo in $REPOS; do
   existing="$(gh api "repos/$repo/hooks" --jq ".[] | select(.config.url==\"$HOOK_URL\") | .id" 2>/dev/null || true)"
