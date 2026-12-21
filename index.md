@@ -1,5 +1,7 @@
 # casu-gitlog — index
 
+what it is: discord git feed receiver: github webhooks in, forum posts out.
+
 agents: read this first. generated 2026-12-20 from deploy-budget registry + directory listing (casu doctor debt batch); edit freely, facts over prose.
 
 readme heading: casu-gitlog
