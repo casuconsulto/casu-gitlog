@@ -255,3 +255,14 @@ func TestMiscRoutingAndPrivateReject(t *testing.T) {
 		t.Fatalf("routeFor wrong")
 	}
 }
+
+func TestAllowlistRefreshUnionsSeed(t *testing.T) {
+	a := &allowlist{repos: map[string]bool{}, seed: map[string]bool{"casuconsulto/retention-pond-page": true}}
+	a.set(map[string]bool{"ozmos343/blog": true})
+	if !a.has("casuconsulto/retention-pond-page") {
+		t.Fatal("seed repo clobbered by refresh set")
+	}
+	if !a.has("ozmos343/blog") || a.count() != 2 {
+		t.Fatalf("refresh repos missing: count=%d", a.count())
+	}
+}

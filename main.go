@@ -90,6 +90,10 @@ func loadConfig() config {
 type allowlist struct {
 	mu    sync.RWMutex
 	repos map[string]bool
+	// seed repos (allowlist-seed.json) are enrollment records for
+	// registry repos absent from hub projects.json; refresh unions
+	// them instead of clobbering (retention-pond-page, 2026-12-21).
+	seed map[string]bool
 }
 
 var repoURLRe = regexp.MustCompile(`^https://github\.com/([^/]+/[^/]+?)(?:\.git)?/?$`)
@@ -123,6 +127,9 @@ func parseRegistry(body []byte) (map[string]bool, error) {
 func (a *allowlist) set(repos map[string]bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	for r := range a.seed {
+		repos[r] = true
+	}
 	a.repos = repos
 }
 
@@ -172,7 +179,10 @@ func (a *allowlist) loadSeed(path string) error {
 	for _, r := range list {
 		repos[strings.ToLower(r)] = true
 	}
-	a.set(repos)
+	a.mu.Lock()
+	a.seed = repos
+	a.mu.Unlock()
+	a.set(map[string]bool{})
 	return nil
 }
 
