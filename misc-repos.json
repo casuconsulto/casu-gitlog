@@ -8,8 +8,10 @@
  "casuconsulto/bacchus-nauer",
  "casuconsulto/bownser",
  "casuconsulto/casu",
+ "casuconsulto/casu-clown",
  "casuconsulto/casu-deck",
  "casuconsulto/casu-discord-admin",
+ "casuconsulto/casu-dl",
  "casuconsulto/casu-gitlog",
  "casuconsulto/casu-mcp",
  "casuconsulto/code-primer",
@@ -17,7 +19,6 @@
  "casuconsulto/digest-api",
  "casuconsulto/docs-site",
  "casuconsulto/euthymia",
- "casuconsulto/casu-clown",
  "casuconsulto/gigglebitch-core",
  "casuconsulto/gigglebitch-vscode",
  "casuconsulto/gigglebitch-web",
@@ -31,7 +32,6 @@
  "casuconsulto/metapoiesis",
  "casuconsulto/noctis-remix",
  "casuconsulto/ozmos-343",
- "ozmos343/ozmos343",
  "casuconsulto/poop-structures",
  "casuconsulto/preview-host",
  "casuconsulto/projects-hub",
@@ -51,5 +51,6 @@
  "casuconsulto/themes",
  "casuconsulto/toys",
  "casuconsulto/transcript-dl",
- "casuconsulto/wake-trigger"
+ "casuconsulto/wake-trigger",
+ "ozmos343/ozmos343"
 ]
