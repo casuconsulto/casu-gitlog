@@ -325,14 +325,15 @@ func formatPush(repo, branch string, commits []commit, compare string) string {
 // --- server --------------------------------------------------------------
 
 type server struct {
-	cfg     config
-	control *controlStore
-	allow   *allowlist
-	misc    *allowlist
-	store   *store
-	http    *http.Client
-	tmu     sync.Mutex
-	threads map[string]string // repo full_name (lower) -> forum post (thread) id
+	cfg      config
+	control  *controlStore
+	allow    *allowlist
+	misc     *allowlist
+	store    *store
+	http     *http.Client
+	tmu      sync.Mutex
+	threads  map[string]string // repo full_name (lower) -> forum post (thread) id
+	blogETag string            // last posts.json etag; conditional poll (blog.go)
 }
 
 func (s *server) loadThreads() {

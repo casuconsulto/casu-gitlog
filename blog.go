@@ -115,14 +115,31 @@ func saveAnnounced(path string, announced map[string]bool) error {
 // oldest first. returns how many were posted. a slug is marked only
 // after its message lands, so a discord failure retries next poll.
 func (s *server) pollBlogOnce() (int, error) {
-	resp, err := s.http.Get(s.cfg.blogPostsURL)
+	req, err := http.NewRequest(http.MethodGet, s.cfg.blogPostsURL, nil)
+	if err != nil {
+		return 0, err
+	}
+	// conditional request: posts.json is ~264kb gzipped and changes
+	// about once a day; an unchanged etag answers 304 with no body
+	// instead of re-downloading the whole archive every poll.
+	if s.blogETag != "" {
+		req.Header.Set("If-None-Match", s.blogETag)
+	}
+	resp, err := s.http.Do(req)
 	if err != nil {
 		return 0, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotModified {
+		return 0, nil
+	}
 	if resp.StatusCode != http.StatusOK {
 		return 0, fmt.Errorf("blog posts status %d", resp.StatusCode)
 	}
+	// etag is only adopted after every announcement lands (below):
+	// adopting it early would let a discord failure turn into a 304
+	// next poll and the post would never announce.
+	pendingETag := resp.Header.Get("ETag")
 	var doc struct {
 		Posts []blogPost `json:"posts"`
 	}
@@ -157,6 +174,9 @@ func (s *server) pollBlogOnce() (int, error) {
 		}
 		posted++
 		log.Printf("blog feed: announced %s", p.Slug)
+	}
+	if pendingETag != "" {
+		s.blogETag = pendingETag
 	}
 	return posted, nil
 }

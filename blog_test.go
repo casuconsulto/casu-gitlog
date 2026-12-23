@@ -100,3 +100,48 @@ func TestBlogPollFailureDoesNotMarkAnnounced(t *testing.T) {
 		t.Fatal("slug marked despite failed post; would never retry")
 	}
 }
+
+func TestBlogPollConditionalRequest(t *testing.T) {
+	posts := []blogPost{{Slug: "x", Title: "x", Date: "2026-12-14",
+		Author: "oz", Body: "b", PublishedAt: "2026-12-14T10:00:00Z"}}
+	srv, posted := blogTestServer(t, posts, 200)
+	var sawINM []string
+	blog := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sawINM = append(sawINM, r.Header.Get("If-None-Match"))
+		if r.Header.Get("If-None-Match") == `"v1"` {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", `"v1"`)
+		_ = json.NewEncoder(w).Encode(map[string]any{"posts": posts})
+	}))
+	t.Cleanup(blog.Close)
+	srv.cfg.blogPostsURL = blog.URL
+	if n, err := srv.pollBlogOnce(); err != nil || n != 1 {
+		t.Fatalf("first poll n=%d err=%v", n, err)
+	}
+	if n, err := srv.pollBlogOnce(); err != nil || n != 0 {
+		t.Fatalf("304 poll n=%d err=%v", n, err)
+	}
+	if len(*posted) != 1 || len(sawINM) != 2 || sawINM[0] != "" || sawINM[1] != `"v1"` {
+		t.Fatalf("posted=%d inm=%q", len(*posted), sawINM)
+	}
+}
+
+func TestBlogPollFailureDoesNotAdoptETag(t *testing.T) {
+	posts := []blogPost{{Slug: "x", Title: "x", Date: "2026-12-14",
+		Author: "oz", Body: "b", PublishedAt: "2026-12-14T10:00:00Z"}}
+	srv, _ := blogTestServer(t, posts, 500)
+	blog := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", `"v1"`)
+		_ = json.NewEncoder(w).Encode(map[string]any{"posts": posts})
+	}))
+	t.Cleanup(blog.Close)
+	srv.cfg.blogPostsURL = blog.URL
+	if _, err := srv.pollBlogOnce(); err == nil {
+		t.Fatal("expected error on discord 500")
+	}
+	if srv.blogETag != "" {
+		t.Fatalf("etag adopted despite failed post: %q", srv.blogETag)
+	}
+}
