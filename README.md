@@ -19,7 +19,7 @@ full design: [SPEC.md](SPEC.md). history/design notes:
   `https://api.casuconsulto.click/registry/projects.json`) post into
   their own thread in the `#git-log` forum channel; other public org
   repos listed in `misc-repos.json` post into the flat `#git-misc`
-  channel. one formatted message per push, duplicates dropped.
+  channel. pushes coalesce per repo+branch over a rollup window (`GITLOG_ROLLUP_SECS`, default 180s, 0 = one message per push) into one digest message listing the merged commits; duplicates dropped.
 - **event store** — every accepted push is appended to a local JSONL
   file, readable over an authenticated endpoint, so a separate
   summarizer can batch pushes into `#devlog` posts.

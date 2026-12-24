@@ -266,3 +266,32 @@ func TestAllowlistRefreshUnionsSeed(t *testing.T) {
 		t.Fatalf("refresh repos missing: count=%d", a.count())
 	}
 }
+
+func TestRollupCoalescesPushes(t *testing.T) {
+	srv, posted := testServer(t)
+	srv.cfg.rollupSecs = 1
+	body1 := pushBody("ozmos343/blog", 1)
+	// second push, different commit id
+	body2, _ := json.Marshal(map[string]any{
+		"ref": "refs/heads/main", "compare": "https://github.com/x/y/compare/b...c",
+		"commits":    []map[string]string{{"id": fmt.Sprintf("%040d", 99), "message": "second tweak", "url": "u"}},
+		"repository": map[string]string{"full_name": "ozmos343/blog"},
+	})
+	if rec := deliver(srv, "push", "r1", body1, "test-secret"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "queued") {
+		t.Fatalf("first code %d body %s", rec.Code, rec.Body)
+	}
+	if rec := deliver(srv, "push", "r2", body2, "test-secret"); rec.Code != 200 {
+		t.Fatalf("second code %d", rec.Code)
+	}
+	if len(*posted) != 0 {
+		t.Fatalf("posted before window: %v", *posted)
+	}
+	srv.flushPush("ozmos343/blog|main")
+	if len(*posted) != 1 {
+		t.Fatalf("posted %d messages, want 1 digest", len(*posted))
+	}
+	msg := (*posted)[0]
+	if !strings.Contains(msg, "2 pushes") || !strings.Contains(msg, "2 commits") || !strings.Contains(msg, "second tweak") {
+		t.Fatalf("digest wrong:\n%s", msg)
+	}
+}

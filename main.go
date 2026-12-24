@@ -48,6 +48,7 @@ type config struct {
 	joinPollSecs  int
 	controlSecret string
 	controlPath   string
+	rollupSecs    int // per repo+branch digest window; 0 = post per push
 }
 
 func envOr(key, def string) string {
@@ -82,6 +83,7 @@ func loadConfig() config {
 		joinPollSecs:  120,
 		controlSecret: os.Getenv("CONTROL_HMAC_SECRET"),
 		controlPath:   envOr("CONTROL_STATE_PATH", "control-state.json"),
+		rollupSecs:    180,
 	}
 }
 
@@ -334,6 +336,62 @@ type server struct {
 	tmu      sync.Mutex
 	threads  map[string]string // repo full_name (lower) -> forum post (thread) id
 	blogETag string            // last posts.json etag; conditional poll (blog.go)
+	rmu      sync.Mutex
+	pending  map[string]*pendingPush // repo|branch -> digest window (rollup)
+}
+
+// pendingPush accumulates pushes to one repo+branch inside a rollup
+// window so a burst lands as one discord message, not a pager storm.
+type pendingPush struct {
+	repo    string
+	branch  string
+	commits []commit
+	seen    map[string]bool
+	compare string
+	pushes  int
+	timer   *time.Timer
+}
+
+func (s *server) queuePush(repo, branch string, commits []commit, compare string) {
+	key := strings.ToLower(repo) + "|" + branch
+	s.rmu.Lock()
+	defer s.rmu.Unlock()
+	if s.pending == nil {
+		s.pending = map[string]*pendingPush{}
+	}
+	p := s.pending[key]
+	if p == nil {
+		p = &pendingPush{repo: repo, branch: branch, seen: map[string]bool{}}
+		s.pending[key] = p
+		window := time.Duration(s.cfg.rollupSecs) * time.Second
+		p.timer = time.AfterFunc(window, func() { s.flushPush(key) })
+	}
+	for _, c := range commits {
+		if c.ID != "" && p.seen[c.ID] {
+			continue
+		}
+		p.seen[c.ID] = true
+		p.commits = append(p.commits, c)
+	}
+	p.compare = compare
+	p.pushes++
+}
+
+func (s *server) flushPush(key string) {
+	s.rmu.Lock()
+	p := s.pending[key]
+	delete(s.pending, key)
+	s.rmu.Unlock()
+	if p == nil || len(p.commits) == 0 {
+		return
+	}
+	content := formatPush(p.repo, p.branch, p.commits, p.compare)
+	if p.pushes > 1 {
+		content = strings.Replace(content, " · ", fmt.Sprintf(" · %d pushes · ", p.pushes), 1)
+	}
+	if _, err := s.postDiscord(p.repo, content); err != nil {
+		log.Printf("discord rollup post failed repo=%s pushes=%d err=%v", p.repo, p.pushes, err)
+	}
 }
 
 func (s *server) loadThreads() {
@@ -557,22 +615,25 @@ func (s *server) handleGitHub(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"ok": true, "skipped": "no commits"})
 		return
 	}
+	ev := event{
+		Delivery: delivery, Repo: repo, Branch: branch,
+		Commits: p.Commits, Compare: p.Compare,
+		TS: time.Now().UTC().Format(time.RFC3339),
+	}
+	if err := s.store.append(ev); err != nil {
+		log.Printf("event store append failed repo=%s err=%v", repo, err)
+	}
+	if s.cfg.rollupSecs > 0 {
+		s.queuePush(repo, branch, p.Commits, p.Compare)
+		writeJSON(w, 200, map[string]any{"ok": true, "queued": true, "rollup_secs": s.cfg.rollupSecs})
+		return
+	}
 	content := formatPush(repo, branch, p.Commits, p.Compare)
 	msgID, err := s.postDiscord(repo, content)
 	if err != nil {
 		log.Printf("discord post failed repo=%s err=%v", repo, err)
 		writeJSON(w, 502, map[string]string{"error": "discord post failed"})
 		return
-	}
-	ev := event{
-		Delivery: delivery, Repo: repo, Branch: branch,
-		Commits: p.Commits, Compare: p.Compare, MessageID: msgID,
-		TS: time.Now().UTC().Format(time.RFC3339),
-	}
-	if err := s.store.append(ev); err != nil {
-		// message is already posted; surface but don't ask github to retry
-		// into a duplicate post.
-		log.Printf("event store append failed repo=%s err=%v", repo, err)
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "message_id": msgID})
 }
@@ -619,6 +680,11 @@ func (s *server) routes() http.Handler {
 
 func main() {
 	cfg := loadConfig()
+	if v := os.Getenv("GITLOG_ROLLUP_SECS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			cfg.rollupSecs = n
+		}
+	}
 	if v := os.Getenv("BLOG_POLL_SECS"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 30 {
 			cfg.blogPollSecs = n
