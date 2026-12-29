@@ -43,6 +43,7 @@
  "casuconsulto/projects-hub",
  "casuconsulto/queue-viewer",
  "casuconsulto/registry-api",
+ "casuconsulto/relay-mcp",
  "casuconsulto/retention-pond",
  "casuconsulto/roland-in-the-deep",
  "casuconsulto/signals-dawapi",
